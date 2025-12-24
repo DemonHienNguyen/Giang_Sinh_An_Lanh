@@ -1,0 +1,363 @@
+:root{
+  /* night-blue background tuned for cozy contrast with white snow */
+  --bg:#021026;
+  --panel: rgba(255,255,255,0.06);
+  --accent: #ffd700;
+  --tree-green: #0b6b2b;
+  --light-on: #ffd24d;
+  --light-off: rgba(255,255,255,0.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#031020 80%);font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+.app {
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:16px;
+  padding:18px;
+  color:#fff;
+}
+header.controls {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  flex-wrap:wrap;
+  width:100%;
+  max-width:980px;
+}
+button {
+  background:var(--panel);
+  color:#fff;
+  border:1px solid rgba(255,255,255,0.06);
+  padding:8px 12px;border-radius:8px;
+  cursor:pointer;
+  user-select:none;
+}
+button.toggled { background:#1f7a29; box-shadow:0 4px 10px rgba(0,0,0,0.6)}
+.status {
+  margin-left:auto;color:#cfe;
+  font-size:13px;
+}
+
+/* ----------------------
+   MAIN SCENE AREA
+   ---------------------- */
+.stage {
+  width:100%;
+  max-width:1100px;
+  height:72vh;
+  min-height:480px;
+  background:transparent;
+  position:relative;
+  overflow:hidden;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,0.03);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+/* Canvas layers (snow & fireworks) */
+canvas.layer { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+
+/* make the snow canvas full-screen and behind content but above background */
+canvas#snowCanvas{ position:fixed; inset:0; width:100vw; height:100vh; left:0; top:0; z-index:1; pointer-events:none; }
+/* ensure header and scene are above the snow */
+header.controls{ position:relative; z-index:40 }
+.stage{ position:relative; z-index:30 }
+
+
+/* small video preview when camera is on (optional) */
+video#cam {
+  position:absolute; right:12px; top:12px; width:160px; height:120px; border-radius:10px;
+  transform:scaleX(-1); /* mirror */
+  border:2px solid rgba(255,255,255,0.06);
+  display:none;
+  object-fit:cover;
+}
+video#cam.on { display:block; }
+
+/* ----------------------
+   TREE (CSS shapes) 
+   ---------------------- */
+.scene {
+  position:relative;
+  width:380px;
+  height:520px;
+  display:flex;
+  align-items:center; /* vertically center the scene */
+  justify-content:center;
+  transition:opacity .4s, transform .4s;
+  z-index:20; /* ensure tree sits above decorative backgrounds */
+}
+
+/* Tree sizing variables: easy to scale */
+.tree {
+  --tree-width: 240px;
+  --tier-height: 120px;
+  --trunk-height: 64px;
+  --tree-scale: 1;
+  --star-glow: 18px;
+
+  position:relative;
+  width:var(--tree-width);
+  height:calc(var(--tier-height) * 2.15 + var(--trunk-height));
+  transform:scale(var(--tree-scale));
+  display:block;
+  margin-bottom:8px;
+}
+
+/* 3 triangle tiers centered absolutely so they stack perfectly */
+.tier{
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  width:0; height:0;
+  border-left: calc(var(--tree-width) / 2) solid transparent;
+  border-right: calc(var(--tree-width) / 2) solid transparent;
+  border-bottom: var(--tier-height) solid var(--tree-green);
+  box-shadow:0 8px 16px rgba(0,0,0,0.55);
+}
+.tier.base{ bottom: calc(var(--trunk-height)); z-index:3; }
+.tier.mid{ bottom: calc(var(--trunk-height) + var(--tier-height) * 0.52); z-index:4; 
+  border-left: calc((var(--tree-width) * 0.78) / 2) solid transparent;
+  border-right: calc((var(--tree-width) * 0.78) / 2) solid transparent;
+  border-bottom: calc(var(--tier-height) * 0.95) solid #0a5f24;
+}
+.tier.top{ bottom: calc(var(--trunk-height) + var(--tier-height) * 1.02); z-index:5; 
+  border-left: calc((var(--tree-width) * 0.56) / 2) solid transparent;
+  border-right: calc((var(--tree-width) * 0.56) / 2) solid transparent;
+  border-bottom: calc(var(--tier-height) * 0.82) solid #063f14;
+}
+
+/* star centered exactly on top with a subtle glow */
+.star{
+  position:absolute;
+  left:50%;
+  bottom: calc(var(--trunk-height) + var(--tier-height) * 2.12);
+  transform:translateX(-50%);
+  width:48px; height:48px; background:linear-gradient(180deg,#ffd24d,#ffb400);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  z-index:12; pointer-events:none;
+}
+.star::after{ content:""; position:absolute; inset:-8px; filter:blur(var(--star-glow)); background:radial-gradient(circle, rgba(255,210,77,0.45), rgba(255,210,77,0)); border-radius:50%; z-index:-1 }
+
+.ornaments{ position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.ornament{ position:absolute; width:12px; height:12px; border-radius:50%; box-shadow:0 0 8px rgba(0,0,0,0.4); }
+/* multilayer garland that visually wraps the tiers */
+.garland{ position:absolute; left:50%; transform:translateX(-50%); width:100%; height:100%; pointer-events:none; z-index:6 }
+.garland .arc{ position:absolute; left:50%; height:18px; pointer-events:none; }
+.garland .arc .string{ position:absolute; left:0; right:0; top:50%; height:3px; background: linear-gradient(90deg, rgba(60,40,20,0.85), rgba(110,85,45,0.7)); border-radius:6px; transform:translateY(-50%); }
+
+/* bulbs on the garland */
+.garland-bulb{ position:absolute; top:50%; transform:translate(-50%,-50%); width:10px; height:10px; border-radius:50%; box-shadow:0 0 10px rgba(0,0,0,0.35); opacity:0.92; }
+.garland-bulb.yellow{ background: #ffd24d; box-shadow:0 0 10px rgba(255,210,77,0.9); --lc: rgba(255,210,77,0.95); }
+.garland-bulb.red{ background: #ff6b87; box-shadow:0 0 10px rgba(255,107,135,0.9); --lc: rgba(255,107,135,0.95); }
+.garland-bulb.green{ background: #6fe09a; box-shadow:0 0 10px rgba(111,224,154,0.9); --lc: rgba(111,224,154,0.95); }
+
+/* bulbs twinkle only when lights are on; staggered with inline animation-delay */
+.tree.lights-on .garland-bulb{ animation: twinkle 2600ms ease-in-out infinite; }
+
+/* ensure arcs remain subtle when lights are off */
+.tree .garland-bulb{ filter:brightness(.85); opacity:0.8 }
+
+@media (prefers-reduced-motion: reduce){ .tree.lights-on .garland-bulb{ animation:none !important; } }
+
+/* trunk centered under the base tier; narrower than base */
+.trunk {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:8px; /* raise slightly so gifts can sit below */
+  width: calc(var(--tree-width) * 0.18);
+  height: var(--trunk-height);
+  background:linear-gradient(180deg,#7b4829,#4d2c18);
+  border-radius:8px;
+  box-shadow:inset 0 -8px 0 rgba(0,0,0,0.2);
+  z-index:8;
+}
+
+/* gifts are part of the same tree wrapper and centered under the tree base */
+.gifts {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  /* gifts sit slightly below the trunk base so they don't touch the trunk */
+  bottom:-22px;
+  width: min(calc(var(--tree-width) * 1.4), 760px); /* spread evenly around the tree */
+  max-width:92%;
+  display:flex;
+  justify-content:center; /* center the group horizontally under the tree */
+  align-items:flex-end; /* ensure all bottoms align */
+  gap:40px; /* even spacing between gifts */
+  flex-wrap:nowrap; /* keep them on a single horizontal plane */
+  z-index:9; padding:0 8px;
+}
+.gift{
+  width:72px; height:56px; border-radius:8px;
+  background:linear-gradient(180deg,#ff7b7b,#c92b2b);
+  display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; cursor:pointer;
+  position:relative; transform-origin:center bottom; transition:transform .25s, opacity .25s, box-shadow .2s;
+  box-shadow: 0 8px 18px rgba(0,0,0,0.45);
+  z-index:10; margin-bottom:0; font-size:13px; padding:6px 8px; text-align:center;
+}
+
+/* center gift exact alignment helper (no offset) */
+.gifts .gift:nth-child(3){ order:3; }
+
+/* responsive: reduce gap slightly on narrow screens */
+@media (max-width:640px){ .gifts{ gap:20px; bottom:-14px } .gift{ width:60px; height:48px } }
+
+/* ensure tree stands out above decorative background shapes */
+.scene .layer, .decorative { z-index:0 }
+
+/* decorative lights on tree (colored dots absolutely positioned) */
+.lights { position:absolute; width:100%; height:100%; left:0; top:0; pointer-events:none; }
+.light {
+  position:absolute; width:12px; height:12px; border-radius:50%;
+  background:var(--light-off);
+  box-shadow:0 0 4px rgba(0,0,0,0.38);
+  transition: transform .28s, opacity .28s, box-shadow .28s, filter .28s;
+  opacity:0.7;
+  will-change: transform, opacity, box-shadow;
+}
+/* color variants (keep colors harmonious) */
+.light.yellow{ --lc: #ffd24d; background: rgba(255,210,77,0.95); }
+.light.red{ --lc: #ff6b87; background: rgba(255,107,135,0.95); }
+.light.green{ --lc: #6fe09a; background: rgba(111,224,154,0.95); }
+
+/* gentle twinkle when lights are on - subtle scale + glow. staggered by inline animation-delay for organic effect */
+.lights-on .light{
+  animation: twinkle 2600ms ease-in-out infinite;
+  opacity:1;
+}
+@keyframes twinkle{
+  0%{ transform:scale(1); filter:brightness(.92); box-shadow:0 0 4px rgba(0,0,0,0.35); }
+  40%{ transform:scale(.88); filter:brightness(1.15); box-shadow:0 0 10px var(--lc); }
+  60%{ transform:scale(.95); filter:brightness(1.05); box-shadow:0 0 6px rgba(0,0,0,0.2);} 
+  100%{ transform:scale(1); filter:brightness(.95); box-shadow:0 0 4px rgba(0,0,0,0.35); }
+}
+
+/* star glow & subtle pulse to emphasize the crown */
+.star{
+  position:absolute;
+  left:50%;
+  bottom: calc(var(--trunk-height) + var(--tier-height) * 2.12);
+  transform:translateX(-50%);
+  width:48px; height:48px; background:linear-gradient(180deg,#ffd24d,#ffb400);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  z-index:12; pointer-events:none;
+  box-shadow: 0 0 14px rgba(255,200,60,0.9);
+  animation: starPulse 3000ms ease-in-out infinite;
+}
+.star::after{ content:""; position:absolute; inset:-8px; filter:blur(var(--star-glow)); background:radial-gradient(circle, rgba(255,210,77,0.45), rgba(255,210,77,0)); border-radius:50%; z-index:-1 }
+@keyframes starPulse{
+  0%{ transform:translateX(-50%) scale(1); filter:brightness(1); }
+  50%{ transform:translateX(-50%) scale(1.06); filter:brightness(1.12); }
+  100%{ transform:translateX(-50%) scale(1); filter:brightness(1); }
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce){ .lights-on .light, .star { animation: none !important; } }
+
+/* ----------------------
+   GIFTS
+   ---------------------- */
+.gifts {
+  display:flex;
+  gap:18px;
+  position:absolute;
+  bottom:18%;
+  z-index:6;
+}
+.gift {
+  width:78px; height:58px; background:linear-gradient(180deg,#ff7b7b,#c92b2b); border-radius:6px;
+  display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; cursor:pointer;
+  position:relative; transform-origin:center bottom; transition:transform .25s, opacity .25s;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.6);
+}
+.gift.blue{background:linear-gradient(180deg,#6cc2ff,#1c7bbd)}
+.gift.green{background:linear-gradient(180deg,#7bffb2,#1fb26b)}
+.gift .ribbon{position:absolute; left:50%; top:0; transform:translateX(-50%); width:12px; height:100%; background:rgba(255,255,255,0.2)}
+.gift.open{
+  transform: translateY(-12px) scale(1.06);
+  animation: openpop .4s ease-out;
+}
+@keyframes openpop { from { transform:translateY(0) scale(.96); opacity:0 } to { transform:translateY(-12px) scale(1.06); opacity:1 } }
+.greeting {
+  position:absolute;
+  bottom:110%;
+  left:50%;
+  transform:translateX(-50%) scale(.9);
+  padding:8px 12px; border-radius:8px;
+  background: rgba(0,0,0,0.7); color:#fff; opacity:0; pointer-events:none;
+  transition:opacity .25s, transform .25s;
+  white-space:nowrap;
+}
+.greeting.show{ opacity:1; transform:translateX(-50%) scale(1)}
+
+/* ensure labels are centered and readable */
+.gift .label{ position:relative; z-index:11; pointer-events:none; display:block; text-align:center; width:100%; }
+
+/* new gift color variations (subtle, not too bright) */
+.gift.blue{ background:linear-gradient(180deg,#6cc2ff,#1c7bbd); box-shadow:0 8px 18px rgba(28,123,189,0.12) }
+.gift.green{ background:linear-gradient(180deg,#7bffb2,#1fb26b); box-shadow:0 8px 18px rgba(31,178,107,0.10) }
+.gift.purple{ background: linear-gradient(180deg,#d3a6ff,#7b4bff); box-shadow:0 8px 18px rgba(123,75,255,0.08) }
+.gift.orange{ background: linear-gradient(180deg,#ffd6a6,#ff8b2b); box-shadow:0 8px 18px rgba(255,139,43,0.10) }
+
+/* responsive gifts - ensure spacing and sizes remain tidy */
+@media (max-width:640px){
+  .gifts{ width:92vw; gap:18px }
+  .gift{ width:60px; height:48px; font-size:12px }
+  .greeting{ min-width:72px }
+}
+.hidden { opacity:0; pointer-events:none; }
+
+/* settings panel */
+.settings-panel {
+  position:absolute; top:12px; right:200px; background:rgba(0,0,0,0.5); padding:10px; border-radius:8px; z-index:20; color:#fff; font-size:13px; display:none;
+}
+.settings-panel.open { display:block; }
+.settings-panel label { display:block; margin-bottom:8px; }
+.settings-panel input[type=range]{ width:160px }
+
+/* ----------------------
+   SMALL HELP TEXT
+   ---------------------- */
+.hint {
+  position:absolute; bottom:6px; left:10px; font-size:13px; color:#cfe; opacity:.85;
+  z-index:9;
+}
+
+/* Responsive */
+@media (max-width:640px){
+  .scene{width:92vw}
+  .tree{transform:scale(.9)}
+  video#cam{display:none}
+}
+
+/* ----------------------
+   MODAL (greeting popup)
+   ---------------------- */
+.modal-overlay{
+  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+  background: rgba(0,0,0,0.6); z-index:60; opacity:0; pointer-events:none; transition:opacity .22s ease;
+}
+.modal-overlay.open{ opacity:1; pointer-events:auto; }
+
+.modal{
+  background: linear-gradient(180deg, rgba(12,22,36,0.98), rgba(8,18,28,0.98));
+  color:#fff; border-radius:12px; padding:18px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,0.6);
+  max-width: min(80vw, 400px); width: calc(80vw); position:relative; overflow-wrap:break-word; word-break:break-word; white-space:normal;
+  transform:translateY(6px) scale(.98); transition:transform .22s ease; }
+
+.modal-overlay.open .modal{ transform:translateY(0) scale(1); }
+
+.modal-content{ font-size:15px; line-height:1.45; max-height:70vh; overflow:auto; padding-right:6px; }
+
+.modal-close{ position:absolute; top:8px; right:8px; background:transparent; border:0; color:#fff; font-size:22px; line-height:1; cursor:pointer; padding:6px 8px; border-radius:8px; opacity:0.95; }
+.modal-close:hover{ background:rgba(255,255,255,0.04); }
+
+/* Prevent page scroll while modal is open */
+body.modal-open{ overflow:hidden; }
